@@ -1,0 +1,42 @@
+{
+  "adapter_revision": "spatialvid-h100-1",
+  "spatialvid": {
+    "repo": "https://github.com/NJU-3DV/SpatialVID.git",
+    "commit": "23840d4ec122ae6de646c4bd5a5e9474c937719e"
+  },
+  "base": {
+    "repo": "https://github.com/SpatialVID/base.git",
+    "commit": "25b774511d4970037747874fa38f89dca737b38e"
+  },
+  "weights": [
+    {
+      "path": "Depth-Anything/depth_anything_v2_vitl.pth",
+      "url": "https://huggingface.co/depth-anything/Depth-Anything-V2-Large/resolve/cbbb86a30ce19b5684b7a05155dc7e6cbc7685b9/depth_anything_v2_vitl.pth",
+      "bytes": 1341395338,
+      "sha256": "a7ea19fa0ed99244e67b624c72b8580b7e9553043245905be58796a608eb9345"
+    },
+    {
+      "path": "UniDepth/config.json",
+      "url": "https://huggingface.co/lpiccinelli/unidepth-v2-vitl14/resolve/52b349b514bd8b47642f67ac78cb7b5dc5c51dd9/config.json",
+      "bytes": 3848,
+      "sha256": "09eb0ea8de53a6c9a1d428ac98c79847fe2602ea417701261f3f628099a30816"
+    },
+    {
+      "path": "UniDepth/model.safetensors",
+      "url": "https://huggingface.co/lpiccinelli/unidepth-v2-vitl14/resolve/52b349b514bd8b47642f67ac78cb7b5dc5c51dd9/model.safetensors",
+      "bytes": 1415383604,
+      "sha256": "ba73d3de735302ccc64a50f1e557122050c4b1893e6060b28dba05d6af3e67c6"
+    },
+    {
+      "path": "megasam_final.pth",
+      "url": "https://raw.githubusercontent.com/mega-sam/mega-sam/a27b4e633c5cc0828a62ed943ef9f6505705fd3f/checkpoints/megasam_final.pth",
+      "bytes": 20812149,
+      "git_blob_sha1": "750ba60eb19054829263f03163d96120e28134c4"
+    },
+    {
+      "path": "raft-things.pth",
+      "url": "https://drive.usercontent.google.com/download?id=1MqDajR89k-xLV0HIrmJ0k-n8ZpG6_suM&export=download&confirm=t",
+      "bytes": 21108000
+    }
+  ]
+}

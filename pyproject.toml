@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pedestrian-spatial-annotation"
+version = "0.1.0"
+description = "Five-clip H100 pilot for auditable pedestrian-video spatial annotation"
+requires-python = ">=3.9"
+dependencies = ["numpy>=1.24,<2", "Pillow>=9.4"]
+
+[tool.setuptools.packages.find]
+include = ["spatial_pilot*"]
+
+[project.optional-dependencies]
+test = ["pytest>=7,<9"]
