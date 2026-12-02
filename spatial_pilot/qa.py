@@ -170,7 +170,8 @@ def generate_scene(scene,settings):
         if not valid or not turns or last_target!=end or actions[-1].get('action')!='forward':
             reasons['route_planning:invalid_manual_actions']+=1;continue
         index,truth=turns[0];parts[index]='转向[请填写]'
-        prefix=(f"沿视频 {route['time_range'][0]:.2f}–{route['time_range'][1]:.2f} 秒已走过的路径，" if automatic else '')
+        auto_route=automatic and route.get('auto_generated') is True
+        prefix=(f"沿视频 {route['time_range'][0]:.2f}–{route['time_range'][1]:.2f} 秒已走过的路径，" if auto_route else '')
         question=prefix+f'从 {start["reference"]} 附近出发，初始面向 {facing["reference"]}，到 {end["reference"]} 附近：'+' → '.join(parts)+'。空缺方向是什么？'
         add('route_planning',question,truth,['左','右','后','无需转向'],participants,
             method=route.get('method','human_route'),annotation_source=route.get('annotation_source','manual'),
@@ -230,8 +231,11 @@ def main():
             print(f'{sid}: {len(review["instances"])} full-visibility review proposals')
         return
     # Never leave an earlier success marker next to a failed new build.
+    from .qa_quality import invalidate_output
+    invalidate_output(out/'accepted')
     (out/'summary.json').unlink(missing_ok=True)
     (out/'qa.json').unlink(missing_ok=True)
+    (out/'qa_proposals.json').unlink(missing_ok=True)
     (out/'qa_preview.txt').unlink(missing_ok=True)
     all_rows=[];coverage={};source_fingerprints={}
     for sample in manifest['samples']:
@@ -255,8 +259,12 @@ def main():
                    all_seven_tasks_present=all(any(q['task_type']==t for q in chosen) for t in TASKS),
                    selection_mode='automatic' if args.command=='auto' else 'manual',
                    status='qa_generated_unreviewed' if chosen else ('no_eligible_questions' if args.command=='auto' else 'awaiting_instance_review'),accuracy_validated=False)
-    write_json(out/'qa.json',chosen)
-    preview=[]
+    # Candidates are not training data. Strict acceptance is a separate evidence-bound stage.
+    write_json(out/'qa_proposals.json',chosen)
+    write_json(out/'qa.json',[])
+    summary.update(proposal_total=len(chosen), accepted_total=0, release_ready=False,
+                   status='awaiting_semantic_and_task_acceptance')
+    preview=['候选题预览：尚未通过验收，禁止直接作为合格训练集。','']
     for i,q in enumerate(chosen,1):
         preview.extend([f"{i}. [{q['sample_id']} / {q['task_type']}]",q['question']])
         preview.extend(f"{letter}. {value}" for letter,value in q['options'].items())
@@ -264,7 +272,7 @@ def main():
                         f"证据帧：{q['evidence_frame_ids']}；状态：{q['visibility_status']} / {q['review_status']}",""])
     (out/'qa_preview.txt').write_text('\n'.join(preview),encoding='utf-8')
     write_json(out/'summary.json',summary)
-    print(f'{len(chosen)} QA written to {out / "qa.json"}; status={summary["status"]}')
+    print(f'{len(chosen)} proposals written to {out / "qa_proposals.json"}; training qa.json stays empty until acceptance')
 
 
 if __name__=='__main__':main()

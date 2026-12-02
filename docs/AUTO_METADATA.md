@@ -1,12 +1,14 @@
 # 自动元信息与七任务 QA
 
+**本页描述候选生成，不代表七任务已验收。** 后续视觉审查否决了此前 14 题作为合格训练集的结论。当前严格流程见 [QUALITY_REPAIR.md](QUALITY_REPAIR.md)：可见表面 OBB 和自动轨迹路线均不能通过完整尺寸／人工路线要求，未复核对象也不能进入训练文件。
+
 该模式复用已有 `geometry.npz`、`objects.json` 和证据帧，在 CPU 上完成。没有调用新模型、没有重新运行 H100 推理，也不需要手工补 confirmed。它是用于后续对比实验的自动伪标签基线，不是测量真值。
 
 ```bash
 python -m spatial_pilot.qa auto --input-root /path/to/results --qa-root outputs/baseline_auto_complete
 ```
 
-先读 `qa_preview.txt`；训练数据在 `qa.json`，题量与丢弃原因在 `summary.json`，计算依据在 `unified_scenes/sample_*.json`。所有实例保留 confirmed=false，QA 保留 pseudo_label / qa_unreviewed。原始输入不修改。
+先读 `qa_preview.txt`；候选在 `qa_proposals.json`，题量与丢弃原因在 `summary.json`，计算依据在 `unified_scenes/sample_*.json`。候选目录的训练 `qa.json` 保持为空；通过独立验收的部分数据写入 `accepted/qa.json`。所有实例保留 confirmed=false，QA 保留 pseudo_label / qa_unreviewed。原始输入不修改。
 
 ## 自动补齐的方法
 
@@ -44,10 +46,10 @@ python -m spatial_pilot.qa auto --input-root /path/to/results --qa-root outputs/
 
 ## 数量、清洗和可复现性
 
-每场景每任务最多保留 40 条临时候选，最终每场景每任务最多 2 题；各有题任务总量降到共同最小值，再尽量平衡场景。不会导出数万条密集关系来充数。当前五段得到 14 题，七类各 2 题，场景题量为 3/3/2/3/3，MCA 的 A–D 各 2 题。
+每场景每任务最多保留 40 条临时候选，最终每场景每任务最多 2 题；各有题任务总量降到共同最小值，再尽量平衡场景。不会导出数万条密集关系来充数。历史候选曾有 14 题、七类各 2 题，但这只证明生成器覆盖题型，后续已发现明显错标，不能作为合格训练集使用。
 
 默认自动绝对距离范围为 0.1–30 米；尺寸按类别使用宽松先验范围，例如自行车 0.5–3 米、长椅 0.5–6 米。超范围候选直接丢弃，绝不把错误值改成边界值。这些是可配置的基线启发式，并非 benchmark 官方常数，也不能证明范围内预测一定正确。完整配置见 `configs/pilot5.json` 的 `qa`。
 
 `summary.json` 记录参数、输入指纹、可用题量与拒绝原因；统一元信息额外记录参与颜色关联的证据图像 SHA-256。自动生成不改写原始 ZIP、深度、位姿、对象标注或视频。
 
-设置 `qa.auto_complete_metadata=false` 可比较未补齐元信息的自动模式；人工 `prepare/build` 入口继续保留。正式实验应冻结视频划分、最终题量与任务构成、训练预算，再比较关联、尺寸代理、路线筛选等策略。当前 14 题只证明构建流程覆盖七类任务，不是准确率或训练效果验证。
+设置 `qa.auto_complete_metadata=false` 可比较未补齐元信息的自动模式；人工 `prepare/build` 入口继续保留。正式实验应冻结视频划分、最终题量与任务构成、训练预算，再比较关联、尺寸代理、路线筛选等策略。历史 14 题只证明构建流程覆盖七类任务，不是准确率、质量或训练效果验证。

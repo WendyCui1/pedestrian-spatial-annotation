@@ -99,3 +99,18 @@ def test_enrichment_preserves_untrimmed_reference_surface_points(tmp_path):
     enriched=enrich_scene(folder,scene,settings)
     assert enriched['instances'][0]['points_world']==original
     assert enriched['appearance_frame_sha256']['0']
+
+
+def test_auto_cli_never_exports_unreviewed_candidates_as_training_qa(tmp_path, monkeypatch):
+    folder=tmp_path/'s1'; settings=fixture(folder)
+    settings['auto_complete_metadata']=False
+    output=tmp_path/'qa'; manifest=tmp_path/'manifest.json'
+    write_json(manifest,{'samples':[{'sample_id':'s1'}]})
+    config=tmp_path/'config.json'
+    write_json(config,dict(manifest=str(manifest),data_root=str(tmp_path),output_root=str(tmp_path),
+                          spatialvid_root=str(tmp_path),qa=settings))
+    monkeypatch.setattr('sys.argv',['qa','auto','--config',str(config),'--qa-root',str(output)])
+    main()
+    assert (output/'qa_proposals.json').is_file()
+    assert read_json(output/'qa.json') == []
+    assert read_json(output/'summary.json')['release_ready'] is False

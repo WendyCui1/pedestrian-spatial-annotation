@@ -20,6 +20,7 @@ log_path="outputs/logs/pilot5-$(date -u +%Y%m%dT%H%M%SZ).log"
     "$geometry_python" -u -m spatial_pilot.validate --config "$config"
   else
     "$geometry_python" -u -m spatial_pilot.qa auto --config "$config"
+    echo "QA proposals only. Run scripts/repair_qa.sh on the results directory for semantic verification and strict acceptance."
   fi
 } 2>&1 | tee "$log_path"
 echo "Finished. See qa_baseline/summary.json (or legacy summary); log: $log_path"

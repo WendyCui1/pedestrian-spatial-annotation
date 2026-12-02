@@ -82,6 +82,16 @@ def test_manual_route_has_one_blank_and_uses_unique_confirmed_landmarks():
     assert not any(q['task_type']=='route_planning' for q in generate_scene(s,{})[0])
 
 
+def test_human_route_can_be_added_to_automatically_annotated_scene():
+    s=scene();s['automatic_metadata']=True
+    s['routes']=[dict(confirmed=True,annotation_source='manual',start='a',end='b',start_facing='c',actions=[
+        {'action':'turn','direction':'left'},{'action':'forward','target':'b'}])]
+    rows,_=generate_scene(s,{})
+    route=next(q for q in rows if q['task_type']=='route_planning')
+    assert route['annotation_source']=='manual'
+    assert route['route_time_range'] is None
+
+
 def test_balancing_caps_scenes_tasks_and_spreads_answer_letters():
     s=scene();rows,_=generate_scene(s,{})
     selected,report=balance_questions(rows,per_scene_task=2,seed=7)

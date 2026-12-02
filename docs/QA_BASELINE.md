@@ -1,8 +1,10 @@
 # 七任务小基线
 
+**2026-12-03 修正：此前 14 题未通过视觉验收。** 下面的生成规则描述候选构建，不能据此认定输出合格。现在 `qa auto/build` 导出 `qa_proposals.json`，训练 `qa.json` 保持空数组；只有独立验收后才写入 `accepted/qa.json`。完整运行方法和当前缺口见 [QUALITY_REPAIR.md](QUALITY_REPAIR.md)。
+
 默认每场景每任务最多 2 题，5 个场景最多 70 题。先在每个任务内对有合格题的场景采用相同配额，再把各个有题任务的总数降到共同最小值；优先分配可用场景较少的任务，其余任务优先选总体题量较少的场景，MCA 答案字母单独循环均衡。不复制问题填补短缺。缺失任务/场景明确记录，不能把部分覆盖称为七任务完整数据集。
 
-## 现有结果直接自动生成，无需重跑 GPU
+## 现有结果直接生成候选，无需重跑几何
 
 当前默认采用自动筛选，将不触边且面积足够作为完整出现的近似条件，不再等待人工 confirmed。直接执行：
 
@@ -10,7 +12,7 @@
 python -m spatial_pilot.qa auto --input-root /path/to/results --qa-root outputs/baseline_auto
 ```
 
-输出 `qa.json`、易读的 `qa_preview.txt`、`summary.json`、`auto_selection/` 和 `unified_scenes/`。自动实例仍保留 `confirmed: false`，用 `qa_eligible: true` 和 `visibility_status: auto_filtered` 标明用途。自动模式补齐实例关联、静态性、向上方向、可见表面三维框与轨迹路线，支持七类任务；所有补齐字段都标为估计。当前五段结果生成 14 题，七类各 2 题，每场景 2–3 题。方法、阈值和局限见 [AUTO_METADATA.md](AUTO_METADATA.md)。设置 `qa.auto_complete_metadata: false` 可保留只使用原有元信息的自动模式，供消融实验使用。
+输出 `qa_proposals.json`、候选预览 `qa_preview.txt`、`summary.json`、`auto_selection/` 和 `unified_scenes/`。自动实例仍保留 `confirmed: false`，用 `qa_eligible: true` 和 `visibility_status: auto_filtered` 标明候选用途。自动模式补齐实例关联、静态性、向上方向、可见表面三维框与轨迹路线；这些估计只能产生提案。语义错误、完整尺寸证据缺失和非人工路线会被独立验收拒绝。方法见 [AUTO_METADATA.md](AUTO_METADATA.md)。设置 `qa.auto_complete_metadata: false` 可保留只使用原有元信息的自动模式，供消融实验使用。
 
 对象用同一参考帧中的类别和从左到右序号定位；参考帧是自动筛选的完整出现候选，并非首次出现时间。出现顺序的四个选项必须引用同一帧，避免不同引用时间提示答案。漏检、误检或跟踪分裂仍可能使引用和答案出错，因此所有 QA 均标为未审核伪标签。
 
@@ -31,8 +33,8 @@ prepare 每场景最多选 24 个对象轨迹供复核，按类别轮转、优�
 
 - `reviews/sample_*.json`：人工确认文件，初始全部 `confirmed: false`。
 - `unified_scenes/sample_*.json`：少量已确认实例及其三维采样点、首次出现时间、完整框和人工路线。
-- `qa.json`：最终少量、均衡抽样后的 QA。带 A–D 选项、字母答案、数值/文字基本事实、证据帧和伪标签状态。
-- `summary.json`：题量、缺失条件、抽样参数、源输入指纹。未审核时 `status: awaiting_instance_review`，QA 为空是预期行为。
+- `qa_proposals.json`：少量、均衡抽样的候选 QA，带选项、基本事实和证据；还须独立验收。
+- `summary.json`：候选题量、缺失条件、抽样参数、源输入指纹。当前阶段 `status: awaiting_semantic_and_task_acceptance`，训练 `qa.json` 为空是预期行为。
 
 ## 如何确认对象
 
@@ -81,7 +83,7 @@ NA 也保存四个选项和字母答案。默认数值干扰项在真值的 0.5�
 
 默认参数（均可配置，不声称是某个 benchmark 官方常数）：首次出现面积 >100 像素；完整出现候选面积至少 100 像素、离画面边缘至少 2 像素；首次出现时间差至少 1 秒；表面采样最多 128 点；相对方向任意两对象距离 0.5–50 米、离角度分界至少 15°。候选题每场景每任务最多暂存 40 条，只导出均衡后的少量 QA。
 
-尺度来自单目模型，仍是 estimated。绝对距离是采样的可见表面距离估计，不是精确完整物体表面真值。相对方向使用静态可见表面锚点。生成的 QA 仍为 `qa_unreviewed`；自动模式可以直接作为噪声伪标签基线使用，人工复核是可选的对比策略。
+尺度来自单目模型，仍是 estimated。绝对距离是采样的可见表面距离估计，不是精确完整物体表面真值。相对方向使用静态可见表面锚点。生成的 QA 仍为 `qa_unreviewed`；候选必须通过独立验收后才能进入当前训练出口，不能把旧候选的题型覆盖当成验收通过。
 
 ## 人工路线示例
 
@@ -108,7 +110,7 @@ NA 也保存四个选项和字母答案。默认数值干扰项在真值的 0.5�
 
 ```bash
 python -m spatial_pilot.evaluate_qa \
-  --qa outputs/baseline/qa.json --predictions predictions.json \
+  --qa outputs/baseline/accepted/qa.json --predictions predictions.json \
   --thresholds 0.05,0.10,0.15,0.20 --output outputs/baseline/evaluation.json
 ```
 
