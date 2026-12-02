@@ -18,12 +18,12 @@ class ValidationTests(unittest.TestCase):
         frames = [dict(frame_id=i, source_frame_index=i*6, timestamp=i*.2,
                        image_path='frames/%06d.jpg' % i) for i in range(3)]
         objects = dict(sample_id='sample', objects=[dict(object_id='obj1', category='bench', observations=[
-            dict(frame_id=i, timestamp=i*.2, bbox_xyxy_norm=[0, 0, 1, 1],
+            dict(frame_id=i, timestamp=i*.2,
                  mask_rle=dict(size=[2, 2], counts=[0, 4])) for i in range(3)])])
         config = dict(geometry_fps=5, minimum_mask_pixels=1)
         sample = dict(sample_id='sample', duration_seconds=.6, source_url='https://example.org/fixture',
                       start_seconds=0, end_seconds=.6, sha256='fixture')
-        prepared = dict(video_path='videos/sample.mp4', training_video=dict(width=640, height=360, fps=30))
+        prepared = dict(video_path='videos/sample.mp4', training_video=dict(width=640, height=360, duration_seconds=.6, fps=30))
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
             (folder / 'frames').mkdir()
@@ -39,6 +39,8 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual(summary['tracklet_count'], 1)
             scene = read_json(folder / 'scene.json')
             self.assertTrue({'camera_poses', 'depth', 'objects', 'spatial_relations'} <= scene.keys())
+            self.assertFalse({'width', 'height', 'duration_seconds'} & scene['video'].keys())
+            self.assertEqual(scene['video']['fps'], 30)
             facts['facts'][0]['value'] = 100
             write_json(folder / 'spatial_relations.json', facts)
             with self.assertRaisesRegex(ValueError, 'Stale'):

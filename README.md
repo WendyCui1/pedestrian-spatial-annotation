@@ -58,7 +58,7 @@ outputs/pilot5/
     geometry.json               # 坐标约定、模型版本、尺度状态
     frame_index.json             # 证据帧映射
     frames/000000.jpg ...
-    objects.json                # 类别、ID、框、C-order RLE 掩码、逐帧轨迹
+    objects.json                # 类别、ID、C-order RLE 掩码、逐帧轨迹
     objects_3d.json              # 可见表面三维锚点轨迹
     spatial_relations.json      # 有证据的空间关系候选及被拒绝原因
 outputs/logs/                   # 主流程日志
@@ -82,9 +82,11 @@ outputs/logs/                   # 主流程日志
 
 所有自动结果均为 `review_status: unreviewed`。`summary.json` 通过意味着字段、帧号、时间与文件一致，**不意味着标注准确**。
 
+场景导出 schema 1.1 不再重复保存视频的 `duration_seconds`、`width`、`height`。数据准备清单和几何内部仍保留采样、校验与坐标计算需要的参数。对象观察仅保存 `mask_rle`，不再输出 `bbox_xyxy_norm`；显示框、匹配和左右关系计算时临时从掩码得到边界。旧对象文件仍可读取，关系计算以掩码为准。已有结果不会因更新代码自动改写。
+
 ## 跑完 5 个后先检查这些
 
-1. 从每段视频选 3–5 个时刻，核对 `frame_index.json`、证据图片和对象框；检查是否漏检、重 ID、身份交换。
+1. 从每段视频选 3–5 个时刻，核对 `frame_index.json`、证据图片和对象掩码；检查是否漏检、重 ID、身份交换。
 2. 看 `objects_3d.json` 中静态目标的位置是否随相机移动明显漂移；查看动态目标速度拟合残差和拒绝记录。深度错误、位姿错误和分割错误应分别记录。
 3. 手工复核少量左右／远近问题，记录通过率与失败原因，再决定是否扩展到 50 段。人工记录另存为 `review.json`，避免覆盖自动输出。
 

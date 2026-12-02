@@ -19,3 +19,5 @@ Local tests cover mask RLE, box bounds, timestamps, category-gated association, 
 
 - [Transformers Grounding DINO 4.51.3](https://huggingface.co/docs/transformers/v4.51.3/en/model_doc/grounding-dino)
 - [Pinned Meta SAM 2 predictor](https://github.com/facebookresearch/sam2/blob/2b90b9f5ceec907a1c18123530e92e794ad901a4/sam2/sam2_video_predictor.py)
+
+对象观察只导出 `frame_id`、`timestamp`、`mask_rle` 和可选检测分数。框可由掩码的非零像素边界恢复，因此不重复保存。检测与匹配内部仍使用框。`observations` 是同一个轨迹 ID 按时间排列的观察序列；其身份连续性是模型估计，不保证跨遮挡全局去重。

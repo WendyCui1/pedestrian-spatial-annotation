@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from .common import load_config, read_json, write_json
+from .objects import mask_box
 
 
 def validate_geometry(data):
@@ -131,10 +132,16 @@ def build_relations(sample_id, data, meta, objects, frames, config):
             seen.add(fid)
             if abs(obs["timestamp"] - data["timestamps"][fid]) > 1e-6:
                 raise ValueError("Object observation timestamp mismatch")
-            box = np.asarray(obs["bbox_xyxy_norm"])
-            if box.shape != (4,) or not np.isfinite(box).all() or np.any(box < 0) or np.any(box > 1) or np.any(box[2:] <= box[:2]):
-                raise ValueError("Invalid normalized object box")
             mask = decode_rle(obs["mask_rle"])
+            if mask.shape != data["depth"][fid].shape:
+                raise ValueError("Mask and depth resolutions differ")
+            box = mask_box(mask, 1)
+            if box is None:
+                rejects.append({"object_id": oid, "frame_id": fid, "reason": "empty_mask"})
+                continue
+            # Derive bounds only for computation; masks are the sole saved representation.
+            height, width = mask.shape
+            box = [edge / size for edge, size in zip(box, (width, height) * 2)]
             point = world_anchor(data["depth"][fid], data["intrinsics"][fid],
                                  data["camera_to_world"][fid], mask, config.get("minimum_mask_pixels", 100))
             if point is None:

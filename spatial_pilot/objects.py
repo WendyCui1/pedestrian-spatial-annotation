@@ -92,11 +92,9 @@ def mask_observation(frame, mask, minimum_pixels, detection_score=None):
     box = mask_box(mask, minimum_pixels)
     if box is None:
         return None
-    height, width = mask.shape
     result = {
         "frame_id": frame.frame_id,
         "timestamp": frame.timestamp,
-        "bbox_xyxy_norm": [edge / scale for edge, scale in zip(box, (width, height) * 2)],
         "mask_rle": encode_rle(mask),
     }
     if detection_score is not None:
@@ -228,8 +226,8 @@ class Tracklets:
             else:
                 track = self.tracks[track_id]
                 if not track["observations"]:
-                    x0, _, x1, _ = observation["bbox_xyxy_norm"]
-                    center_x = (x0 + x1) / 2
+                    x0, _, x1, _ = mask_box(mask, self.minimum_pixels)
+                    center_x = (x0 / mask.shape[1] + x1 / mask.shape[1]) / 2
                     if center_x < 1 / 3:
                         location = "on the left"
                     elif center_x >= 2 / 3:

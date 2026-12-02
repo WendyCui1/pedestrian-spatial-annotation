@@ -60,9 +60,11 @@ def validate_sample(folder, sample, prepared, config):
         shape = list(data["depth"].shape)
         valid_fraction = float(np.mean(np.isfinite(data["depth"]) & (data["depth"] > 0)))
     scene = {
-        "schema_version": "1.0", "sample_id": sample_id, "dataset": "Sekai-Real-Walking-HQ",
+        "schema_version": "1.1", "sample_id": sample_id, "dataset": "Sekai-Real-Walking-HQ",
         "source": {key: sample[key] for key in ("source_url", "start_seconds", "end_seconds", "sha256")},
-        "video": {"path": prepared["video_path"], "path_base": "data_root", **prepared["training_video"]},
+        "video": {"path": prepared["video_path"], "path_base": "data_root",
+                  **{key: value for key, value in prepared["training_video"].items()
+                     if key not in ("duration_seconds", "width", "height")}},
         "coordinate_system": {"world": "first_camera", "camera_axes": {"x": "right", "y": "down", "z": "forward"},
                               "pose_convention": "camera_to_world", "world_up": meta.get("world_up")},
         "camera_poses": {"path": "geometry.npz", "key": "camera_to_world", "timestamps_key": "timestamps",

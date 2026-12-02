@@ -31,7 +31,6 @@ def test_observations_are_mask_bounded_and_use_index_timestamp():
     assert observation == {
         "frame_id": 8,
         "timestamp": 1.643,
-        "bbox_xyxy_norm": [5 / 6, 0.5, 1.0, 1.0],
         "mask_rle": {"size": [4, 6], "counts": [17, 1, 5, 1]},
         "detection_score": 0.72,
     }
