@@ -58,3 +58,20 @@ def test_failed_build_removes_previous_scoreable_qa(tmp_path,monkeypatch):
     monkeypatch.setattr('sys.argv',['qa','build','--config',str(config),'--qa-root',str(output)])
     with pytest.raises(FileNotFoundError):main()
     assert not (output/'qa.json').exists() and not (output/'summary.json').exists()
+
+
+def test_automatic_filter_generates_eligible_instances_without_human_confirmation(tmp_path):
+    from spatial_pilot.qa_geometry import prepare_automatic
+    folder=tmp_path/'s1';settings=fixture(folder)
+    selected=prepare_automatic(folder,settings)
+    assert selected['selection_mode']=='automatic'
+    assert selected['instances'][0]['confirmed'] is False
+    assert selected['instances'][0]['auto_selected'] is True
+    assert selected['instances'][0]['reference']
+    assert not selected['complete_categories'] and not selected['routes']
+    scene=assemble_scene(folder,{},'v.mp4',selected,settings,allow_automatic=True)
+    assert len(scene['instances'])==1 and scene['instances'][0]['qa_eligible'] is True
+    assert scene['instances'][0]['visibility_status']=='auto_filtered'
+    assert scene['instances'][0]['confirmed'] is False
+    # The old manual mode must not silently consume automatic selections.
+    assert not assemble_scene(folder,{},'v.mp4',selected,settings)['instances']

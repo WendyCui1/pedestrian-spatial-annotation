@@ -143,3 +143,20 @@ def test_route_requires_a_starting_orientation():
     s=scene();s['routes']=[dict(confirmed=True,start='a',end='b',actions=[
         {'action':'turn','direction':'left'},{'action':'forward','target':'b'}])]
     assert not any(q['task_type']=='route_planning' for q in generate_scene(s,{})[0])
+
+
+def test_auto_eligible_is_not_a_human_inventory_or_full_bbox():
+    s=scene();s['complete_categories']=[];s['world_up']=None
+    for obj in s['instances']:
+        obj.update(confirmed=False,qa_eligible=True,visibility_status='auto_filtered',static=False,bbox3d=None)
+        obj['full_view_frame_id']=100
+    rows,_=generate_scene(s,{})
+    assert {q['task_type'] for q in rows}=={'appearance_order','absolute_distance'}
+    assert all(q['visibility_status']=='auto_filtered' for q in rows)
+
+
+def test_auto_order_references_share_one_frame_to_avoid_time_hints():
+    s=scene();s['complete_categories']=[];s['world_up']=None
+    for obj in s['instances']:
+        obj.update(confirmed=False,qa_eligible=True,visibility_status='auto_filtered',static=False,bbox3d=None)
+    assert not any(q['task_type']=='appearance_order' for q in generate_scene(s,{})[0])

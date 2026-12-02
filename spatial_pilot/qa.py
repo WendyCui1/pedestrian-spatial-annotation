@@ -9,7 +9,7 @@ from pathlib import Path
 import random
 import numpy as np
 from .common import load_config,read_json,write_json
-from .qa_geometry import prepare_review,assemble_scene,surface_distance
+from .qa_geometry import prepare_review,prepare_automatic,assemble_scene,surface_distance
 
 TASKS=('object_count','relative_distance','relative_direction','appearance_order','object_size','absolute_distance','route_planning')
 DEFAULTS=dict(seed=42,per_scene_task=2,max_candidates_per_task=40,max_review_instances=24,
@@ -33,7 +33,7 @@ def numeric_options(value,integer=False,seed=0,lower=.5,upper=2.,gap=.15):
 
 def generate_scene(scene,settings):
     cfg=dict(DEFAULTS,**settings);rng=random.Random(cfg['seed']);rows=[];reasons=Counter();counts=Counter()
-    objs=sorted([o for o in scene['instances'] if o.get('confirmed') is True],key=lambda o:o['instance_id'])
+    objs=sorted([o for o in scene['instances'] if o.get('confirmed') is True or o.get('qa_eligible') is True],key=lambda o:o['instance_id'])
     groups=defaultdict(list)
     for o in objs:groups[o['category']].append(o)
     byid={o['instance_id']:o for o in objs}
@@ -64,6 +64,7 @@ def generate_scene(scene,settings):
                  unit=unit,object_ids=[o['instance_id'] for o in objects],
                  evidence_frame_ids=sorted({f for o in objects for f in o['evidence_frame_ids']}),
                  scale_status=scene['scale_status'],label_type='pseudo_label',review_status='qa_unreviewed',
+                 visibility_status='auto_filtered' if any(o.get('visibility_status')=='auto_filtered' for o in objects) else 'human_confirmed',
                  source_group=scene.get('source_group',scene['sample_id']),**extra)
         rows.append(row);counts[task]+=1
     def number(task,question,value,objects,integer=False,unit=None,**extra):
@@ -109,6 +110,8 @@ def generate_scene(scene,settings):
             if counts['relative_direction']>=cfg['max_candidates_per_task']:break
     else:reasons['relative_direction:needs_metric_scale_and_reviewed_world_up']+=1
     for chosen in combinations(objs,4):
+        if any(o.get('visibility_status')=='auto_filtered' for o in chosen) and len({o['full_view_frame_id'] for o in chosen})!=1:
+            reasons['appearance_order:automatic_references_need_shared_frame']+=1;continue
         times=[o['first_timestamp'] for o in chosen]
         if any(abs(a-b)<cfg['appearance_gap_seconds'] for a,b in combinations(times,2)):
             reasons['appearance_order:timestamps_too_close']+=1;continue
@@ -184,7 +187,7 @@ def balance_questions(rows,per_scene_task=2,seed=42):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command',choices=['prepare','build']);parser.add_argument('--config',default='configs/pilot5.json')
+    parser.add_argument('command',choices=['prepare','build','auto']);parser.add_argument('--config',default='configs/pilot5.json')
     parser.add_argument('--input-root',type=Path);parser.add_argument('--qa-root',type=Path)
     args=parser.parse_args();cfg=load_config(args.config);settings=dict(DEFAULTS,**cfg.get('qa',{}))
     root=args.input_root or Path(cfg['output_root']);out=args.qa_root or root/'qa_baseline'
@@ -199,20 +202,35 @@ def main():
     # Never leave an earlier success marker next to a failed new build.
     (out/'summary.json').unlink(missing_ok=True)
     (out/'qa.json').unlink(missing_ok=True)
+    (out/'qa_preview.txt').unlink(missing_ok=True)
     all_rows=[];coverage={};source_fingerprints={}
     for sample in manifest['samples']:
-        sid=sample['sample_id'];review=read_json(out/'reviews'/f'{sid}.json')
+        sid=sample['sample_id']
+        if args.command=='auto':
+            review=prepare_automatic(root/sid,settings)
+            write_json(out/'auto_selection'/f'{sid}.json',review)
+        else:
+            review=read_json(out/'reviews'/f'{sid}.json')
         video_path=str(Path(cfg['data_root'])/'videos'/f'{sid}.mp4')
-        scene=assemble_scene(root/sid,sample,video_path,review,settings)
+        scene=assemble_scene(root/sid,sample,video_path,review,settings,allow_automatic=args.command=='auto')
         write_json(out/'unified_scenes'/f'{sid}.json',scene)
         rows,reasons=generate_scene(scene,settings);all_rows.extend(rows)
         source_fingerprints[sid]=scene['input_fingerprint']
-        coverage[sid]=dict(confirmed_instances=len(scene['instances']),candidate_counts=dict(Counter(q['task_type'] for q in rows)),skipped_reasons=reasons,geometry_rejections=scene['rejections'])
+        coverage[sid]=dict(eligible_instances=len(scene['instances']),human_confirmed_instances=sum(o.get('confirmed') is True for o in scene['instances']),candidate_counts=dict(Counter(q['task_type'] for q in rows)),skipped_reasons=reasons,geometry_rejections=scene['rejections'])
     chosen,summary=balance_questions(all_rows,settings['per_scene_task'],settings['seed'])
     summary.update(coverage=coverage,settings=settings,input_fingerprints=source_fingerprints,
                    all_seven_tasks_present=all(any(q['task_type']==t for q in chosen) for t in TASKS),
-                   status='qa_requires_review' if chosen else 'awaiting_instance_review',accuracy_validated=False)
-    write_json(out/'qa.json',chosen);write_json(out/'summary.json',summary)
+                   selection_mode='automatic' if args.command=='auto' else 'manual',
+                   status='qa_generated_unreviewed' if chosen else ('no_eligible_questions' if args.command=='auto' else 'awaiting_instance_review'),accuracy_validated=False)
+    write_json(out/'qa.json',chosen)
+    preview=[]
+    for i,q in enumerate(chosen,1):
+        preview.extend([f"{i}. [{q['sample_id']} / {q['task_type']}]",q['question']])
+        preview.extend(f"{letter}. {value}" for letter,value in q['options'].items())
+        preview.extend([f"答案：{q['answer_letter']}；基本事实：{q['ground_truth']} {q.get('unit') or ''}",
+                        f"证据帧：{q['evidence_frame_ids']}；状态：{q['visibility_status']} / {q['review_status']}",""])
+    (out/'qa_preview.txt').write_text('\n'.join(preview),encoding='utf-8')
+    write_json(out/'summary.json',summary)
     print(f'{len(chosen)} QA written to {out / "qa.json"}; status={summary["status"]}')
 
 

@@ -19,8 +19,7 @@ log_path="outputs/logs/pilot5-$(date -u +%Y%m%dT%H%M%SZ).log"
     "$geometry_python" -u -m spatial_pilot.relations --config "$config"
     "$geometry_python" -u -m spatial_pilot.validate --config "$config"
   else
-    "$geometry_python" -u -m spatial_pilot.qa prepare --config "$config"
-    "$geometry_python" -u -m spatial_pilot.qa build --config "$config"
+    "$geometry_python" -u -m spatial_pilot.qa auto --config "$config"
   fi
 } 2>&1 | tee "$log_path"
 echo "Finished. See qa_baseline/summary.json (or legacy summary); log: $log_path"

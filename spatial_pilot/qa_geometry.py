@@ -55,7 +55,39 @@ def prepare_review(folder, settings):
                 world_up=None,complete_categories=[],instances=selected,routes=[])
 
 
-def assemble_scene(folder, sample, video_path, review, settings):
+
+def prepare_automatic(folder, settings):
+    """Use border/area filtering directly, without asserting human confirmation."""
+    review=prepare_review(folder,settings)
+    tracks=read_json(folder/'objects.json')['objects']
+    byid={obj['object_id']:obj for obj in tracks}
+    candidates={};counts={};ranks={}
+    labels={'person':'行人','bicycle':'自行车','car':'汽车','bench':'长椅',
+            'trash bin':'垃圾桶','planter':'花盆','door':'门','lamp post':'灯柱',
+            'traffic sign':'交通标志','chair':'椅子','table':'桌子','column':'柱子'}
+    # Rank all visible detections of a category, not merely the selected subset.
+    for track in tracks:
+        for obs in track['observations']:
+            mask=decode_rle(obs['mask_rle']);cols=np.flatnonzero(mask.any(axis=0))
+            if len(cols):
+                ranks.setdefault((obs['frame_id'],track['category']),[]).append(
+                    ((float(cols[0])+float(cols[-1]))/2,track['object_id']))
+    for obj in review['instances']:
+        valid=[]
+        for obs in byid[obj['instance_id']]['observations']:
+            if mask_is_complete_candidate(decode_rle(obs['mask_rle']),settings['minimum_visible_pixels'],settings['border_margin_pixels']):
+                valid.append(obs);counts[obs['frame_id']]=counts.get(obs['frame_id'],0)+1
+        candidates[obj['instance_id']]=valid
+    # Favor shared full-view frames so moving objects are compared synchronously.
+    for obj in review['instances']:
+        obs=max(candidates[obj['instance_id']],key=lambda o:(counts[o['frame_id']],-o['frame_id']))
+        fid=obs['frame_id'];rank=1+[oid for _,oid in sorted(ranks[(fid,obj['category'])])].index(obj['instance_id'])
+        obj.update(auto_selected=True,full_view_frame_id=fid,
+                   reference=f"视频 {obs['timestamp']:.2f} 秒画面中从左数第 {rank} 个{labels.get(obj['category'],obj['category'])}")
+    review.update(selection_mode='automatic',instructions='Automatic border/area filter only; full visibility and physical identity are not human verified. No complete category inventory, staticness, full 3D box or manual route is inferred.')
+    return review
+
+def assemble_scene(folder, sample, video_path, review, settings, allow_automatic=False):
     if review['sample_id']!=folder.name or review['input_fingerprint']!=fingerprint(folder):
         raise ValueError('Review belongs to different/stale annotation inputs')
     objects=read_json(folder/'objects.json');tracks={o['object_id']:o for o in objects['objects']}
@@ -72,7 +104,9 @@ def assemble_scene(folder, sample, video_path, review, settings):
         raise ValueError('Complete category contains an unconfirmed instance')
     accepted=[];used=set();ids=set();rejections=[]
     for obj in review['instances']:
-        if obj.get('confirmed') is not True:continue
+        human=obj.get('confirmed') is True
+        automatic=allow_automatic and review.get('selection_mode')=='automatic' and obj.get('auto_selected') is True
+        if not human and not automatic:continue
         oid=obj['instance_id']
         if oid in ids:raise ValueError('Duplicate instance_id')
         ids.add(oid)
@@ -112,7 +146,7 @@ def assemble_scene(folder, sample, video_path, review, settings):
             if not np.isfinite(points).all():raise ValueError('Nonfinite projected points')
             center=np.median(points,axis=0).tolist()
         first=min(eligible,key=lambda o:o['timestamp'])
-        accepted.append(dict(obj,points_world=points.tolist(),center_world=center,geometry_valid=geometry_valid,
+        accepted.append(dict(obj,qa_eligible=True,visibility_status='human_confirmed' if human else 'auto_filtered',points_world=points.tolist(),center_world=center,geometry_valid=geometry_valid,
                              first_timestamp=float(first['timestamp']),first_frame_id=first['frame_id'],
                              evidence_frame_ids=sorted({fid,first['frame_id']})))
     references=[o['reference'] for o in accepted]
