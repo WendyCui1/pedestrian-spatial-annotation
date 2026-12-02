@@ -1,0 +1,32 @@
+{
+  "manifest": "manifests/pilot5.json",
+  "data_root": "data/pilot5",
+  "output_root": "outputs/pilot5",
+  "spatialvid_root": "vendor/SpatialVID",
+  "geometry_fps": 5.0,
+  "detection_interval_seconds": 1.0,
+  "device": "cuda",
+  "detection_model": "IDEA-Research/grounding-dino-tiny",
+  "sam2_model": "facebook/sam2.1-hiera-small",
+  "object_classes": [
+    "person",
+    "bicycle",
+    "car",
+    "bench",
+    "trash bin",
+    "planter",
+    "door",
+    "lamp post",
+    "traffic sign",
+    "chair",
+    "table",
+    "column"
+  ],
+  "detector_box_threshold": 0.35,
+  "detector_text_threshold": 0.25,
+  "association_iou_threshold": 0.4,
+  "minimum_mask_pixels": 100,
+  "speed_window_seconds": 2.0,
+  "scale_status": "estimated",
+  "emit_metric_pseudo_labels": true
+}

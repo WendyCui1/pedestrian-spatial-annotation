@@ -1,0 +1,16 @@
+data/
+outputs/
+vendor/
+checkpoints/
+.venv*/
+.env*
+!.env.example
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+*.egg-info/
+.superpowers/
+*.mp4
+*.npz
+*.npy
