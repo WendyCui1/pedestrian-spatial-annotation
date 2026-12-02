@@ -16,7 +16,13 @@ DEFAULTS=dict(seed=42,per_scene_task=2,max_candidates_per_task=40,max_review_ins
               minimum_visible_pixels=100,border_margin_pixels=2,appearance_min_pixels=100,
               appearance_gap_seconds=1.,surface_sample_points=128,numeric_lower_factor=.5,
               numeric_upper_factor=2.,numeric_min_relative_gap=.15,distance_min_relative_gap=.15,
-              direction_min_distance=.5,direction_max_distance=50.,direction_boundary_margin_degrees=15.)
+              direction_min_distance=.5,direction_max_distance=50.,direction_boundary_margin_degrees=15.,
+              auto_complete_metadata=True,identity_merge_distance_m=.75,identity_color_distance=.35,
+              identity_max_dynamic_gap_seconds=1.,route_landmark_radius_m=2.5,route_min_length_m=2.,
+              route_max_length_m=20.,route_max_lateral_error_m=.8,absolute_distance_range_m=[.1,30.],
+              size_prior_m={'person':[.5,3.],'bicycle':[.5,3.],'car':[1.,8.],'chair':[.2,3.],
+                            'bench':[.5,6.],'trash bin':[.2,3.],'planter':[.1,6.],'table':[.3,6.],
+                            'door':[.5,5.],'column':[.5,12.],'lamp post':[1.,15.],'traffic sign':[.2,8.]})
 
 
 def numeric_options(value,integer=False,seed=0,lower=.5,upper=2.,gap=.15):
@@ -37,7 +43,10 @@ def generate_scene(scene,settings):
     groups=defaultdict(list)
     for o in objs:groups[o['category']].append(o)
     byid={o['instance_id']:o for o in objs}
-    audited=set(scene.get('complete_categories',[]))
+    automatic=scene.get('automatic_metadata') is True
+    audited=set(scene.get('complete_categories',[])) | (set(scene.get('estimated_categories',[])) if automatic else set())
+    candidate_ids=set(scene.get('qa_candidate_ids',[o['instance_id'] for o in objs]))
+    candidates=[o for o in objs if o['instance_id'] in candidate_ids]
     unique=[o for o in objs if len(groups[o['category']])==1 and o['category'] in audited]
     metric=scene.get('scale_status') in ('estimated','calibrated') and scene.get('length_unit','m')=='m'
     def geometric(obj):
@@ -65,17 +74,18 @@ def generate_scene(scene,settings):
                  evidence_frame_ids=sorted({f for o in objects for f in o['evidence_frame_ids']}),
                  scale_status=scene['scale_status'],label_type='pseudo_label',review_status='qa_unreviewed',
                  visibility_status='auto_filtered' if any(o.get('visibility_status')=='auto_filtered' for o in objects) else 'human_confirmed',
-                 source_group=scene.get('source_group',scene['sample_id']),**extra)
+                 source_group=scene.get('source_group',scene['sample_id']),
+                 inventory_status=scene.get('inventory_status','human_reviewed'),metadata_methods=scene.get('metadata_methods',{}),**extra)
         rows.append(row);counts[task]+=1
     def number(task,question,value,objects,integer=False,unit=None,**extra):
         choices=numeric_options(value,integer,rng.randrange(2**32),cfg['numeric_lower_factor'],cfg['numeric_upper_factor'],cfg['numeric_min_relative_gap'])
         add(task,question,int(value) if integer else round(value,2),choices,objects,True,unit,raw_value=float(value),**extra)
-    # Count only a human-audited complete physical-instance inventory.
+    # Count audited inventories, or explicitly estimated inventories in automatic mode.
     for category,items in sorted(groups.items()):
-        if category in scene.get('complete_categories',[]) and len(items)>1:
+        if category in audited and len(items)>1:
             number('object_count',f'视频中完整出现过的 {category} 有多少个？',len(items),items,True,'count')
     if not counts['object_count']:reasons['object_count:needs_complete_inventory_and_count_above_one']+=1
-    static=[o for o in objs if o.get('static') is True and geometric(o)]
+    static=[o for o in objs if (o.get('static') is True or (automatic and o.get('static_estimated') is True)) and geometric(o)]
     # Relative distance: a unique primary and four category options, each using the nearest instance.
     if metric:
         for primary in unique:
@@ -95,7 +105,7 @@ def generate_scene(scene,settings):
         if up.shape!=(3,) or not np.isfinite(up).all() or np.linalg.norm(up)<1e-8:raise ValueError('Invalid world_up')
         up=up/np.linalg.norm(up)
     if metric and up is not None:
-        for a,b,c in permutations([o for o in unique if o in static],3):
+        for a,b,c in permutations([o for o in (candidates if automatic else unique) if o in static],3):
             points=[np.asarray(o['center_world'],float) for o in (a,b,c)]
             ds=[float(np.linalg.norm(p-q)) for p,q in combinations(points,2)]
             if min(ds)<cfg['direction_min_distance'] or max(ds)>cfg['direction_max_distance']:continue
@@ -106,10 +116,10 @@ def generate_scene(scene,settings):
             if min(abs((angle-bound+180)%360-180) for bound in (-135,-45,45,135))<cfg['direction_boundary_margin_degrees']:
                 reasons['relative_direction:near_angle_boundary']+=1;continue
             truth=('前','右','后','左')[int(math.floor((angle+45)%360/90))]
-            add('relative_direction',f'站在 {a["reference"]} 处面向 {b["reference"]}，{c["reference"]} 在哪个方向？',truth,['前','右','后','左'],[a,b,c],method='horizontal_projection_of_reviewed_static_surface_anchors')
+            add('relative_direction',f'站在 {a["reference"]} 处面向 {b["reference"]}，{c["reference"]} 在哪个方向？',truth,['前','右','后','左'],[a,b,c],method='horizontal_projection_of_estimated_static_surface_anchors' if automatic else 'horizontal_projection_of_reviewed_static_surface_anchors')
             if counts['relative_direction']>=cfg['max_candidates_per_task']:break
     else:reasons['relative_direction:needs_metric_scale_and_reviewed_world_up']+=1
-    for chosen in combinations(objs,4):
+    for chosen in combinations(candidates,4):
         if any(o.get('visibility_status')=='auto_filtered' for o in chosen) and len({o['full_view_frame_id'] for o in chosen})!=1:
             reasons['appearance_order:automatic_references_need_shared_frame']+=1;continue
         times=[o['first_timestamp'] for o in chosen]
@@ -121,29 +131,36 @@ def generate_scene(scene,settings):
     if metric:
         for obj in unique:
             bbox=obj.get('bbox3d')
-            if not bbox or bbox.get('confirmed') is not True:continue
+            if not bbox or not (bbox.get('confirmed') is True or (automatic and bbox.get('status')=='estimated')):continue
             extent=np.asarray(bbox['extent'],float)
             if extent.shape!=(3,) or not np.isfinite(extent).all() or min(extent)<=0:raise ValueError('Invalid full bbox extent')
-            number('object_size',f'{obj["reference"]} 的完整三维边界框最长边是多少米？',float(max(extent)),[obj],unit='m',method='longest_full_3d_bbox_extent')
-        for a,b in combinations(objs,2):
+            bounds=cfg['size_prior_m'].get(obj['category'],[.05,30.])
+            if automatic and not bounds[0]<=max(extent)<=bounds[1]:
+                reasons['object_size:outside_category_size_prior']+=1;continue
+            question=f'{obj["reference"]} 的最长尺寸约为多少米（按视频重建的三维框估计）？' if automatic else f'{obj["reference"]} 的完整三维边界框最长边是多少米？'
+            number('object_size',question,float(max(extent)),[obj],unit='m',method='longest_observed_surface_obb_extent' if automatic else 'longest_full_3d_bbox_extent',complete_geometry=bbox.get('complete_geometry',True))
+        for a,b in combinations(candidates,2):
             if not geometric(a) or not geometric(b):continue
-            if a['full_view_frame_id']!=b['full_view_frame_id'] and not (a.get('static') is True and b.get('static') is True):continue
+            if a['full_view_frame_id']!=b['full_view_frame_id'] and not (a in static and b in static):continue
             d=distance(a,b)
+            if automatic and not cfg['absolute_distance_range_m'][0]<=d<=cfg['absolute_distance_range_m'][1]:
+                reasons['absolute_distance:outside_baseline_range']+=1;continue
             number('absolute_distance',f'{a["reference"]} 与 {b["reference"]} 的可见表面之间最短距离约为多少米？',d,[a,b],unit='m',method='minimum_uniformly_sampled_mask_point_distance')
             if counts['absolute_distance']>=cfg['max_candidates_per_task']:break
+    route_landmarks=objs if automatic else unique
     for route in scene.get('routes',[]):
-        if route.get('confirmed') is not True:continue
+        if route.get('confirmed') is not True and not (automatic and route.get('auto_generated') is True):continue
         start,end=byid.get(route.get('start')),byid.get(route.get('end'));actions=route.get('actions',[])
-        if start is None or end is None or start==end or start not in unique or end not in unique or not 2<=len(actions)<=5:
+        if start is None or end is None or start==end or start not in route_landmarks or end not in route_landmarks or not 2<=len(actions)<=5:
             reasons['route_planning:invalid_endpoints_or_length']+=1;continue
         facing=byid.get(route.get('start_facing'))
-        if facing is None or facing==start or facing not in unique:
+        if facing is None or facing==start or facing not in route_landmarks:
             reasons['route_planning:needs_unique_start_orientation']+=1;continue
         parts=[];participants=[start,end,facing];turns=[];last_target=None;valid=True
         for action in actions:
             if action.get('action')=='forward':
                 target=byid.get(action.get('target'))
-                if target is None or target not in unique:valid=False;break
+                if target is None or target not in route_landmarks:valid=False;break
                 participants.append(target);last_target=target
                 parts.append('前进直到 '+target['reference'])
             elif action.get('action')=='turn' and action.get('direction') in ('left','right','back'):
@@ -153,7 +170,12 @@ def generate_scene(scene,settings):
         if not valid or not turns or last_target!=end or actions[-1].get('action')!='forward':
             reasons['route_planning:invalid_manual_actions']+=1;continue
         index,truth=turns[0];parts[index]='转向[请填写]'
-        add('route_planning',f'从 {start["reference"]} 出发，初始面向 {facing["reference"]}，到 {end["reference"]}：'+ ' → '.join(parts)+'。空缺方向是什么？',truth,['左','右','后','无需转向'],participants,method='human_route',annotation_source='manual')
+        prefix=(f"沿视频 {route['time_range'][0]:.2f}–{route['time_range'][1]:.2f} 秒已走过的路径，" if automatic else '')
+        question=prefix+f'从 {start["reference"]} 附近出发，初始面向 {facing["reference"]}，到 {end["reference"]} 附近：'+' → '.join(parts)+'。空缺方向是什么？'
+        add('route_planning',question,truth,['左','右','后','无需转向'],participants,
+            method=route.get('method','human_route'),annotation_source=route.get('annotation_source','manual'),
+            route_evidence_frame_ids=route.get('evidence_frame_ids',[]),route_time_range=route.get('time_range'),
+            route_checks=route.get('path_checks'),route_caveat=route.get('caveat'))
     for task in TASKS:
         if not counts[task]:reasons[task+':no_eligible_question']+=1
     return rows,dict(reasons)
@@ -168,11 +190,19 @@ def balance_questions(rows,per_scene_task=2,seed=42):
         cells={s:sorted(v,key=lambda q:q['question_id']) for (s,t),v in groups.items() if t==task}
         if not cells:continue
         quota=min(per_scene_task,min(map(len,cells.values())))
-        scenes=sorted(cells);rng.shuffle(scenes)
         for pool in cells.values():rng.shuffle(pool)
-        by_task[task]=[cells[s][i] for i in range(quota) for s in scenes]
-    total_per_task=min(map(len,by_task.values())) if by_task else 0
-    selected=[q for t in TASKS if t in by_task for q in by_task[t][:total_per_task]]
+        by_task[task]={s:pool[:quota] for s,pool in cells.items()}
+    total_per_task=min(sum(map(len,cells.values())) for cells in by_task.values()) if by_task else 0
+    selected=[];scene_totals=Counter()
+    # Allocate scarce task/scene combinations first, then reduce overall scene imbalance.
+    task_order=sorted(by_task,key=lambda t:(len(by_task[t]),sum(map(len,by_task[t].values())),TASKS.index(t)))
+    for task in task_order:
+        cells=by_task[task];local_counts=Counter();scene_order=sorted(cells);rng.shuffle(scene_order)
+        priority={sid:i for i,sid in enumerate(scene_order)}
+        for _ in range(total_per_task):
+            sid=min((s for s,pool in cells.items() if pool),key=lambda s:(local_counts[s],scene_totals[s],priority[s]))
+            selected.append(cells[sid].pop());local_counts[sid]+=1;scene_totals[sid]+=1
+    selected.sort(key=lambda q:(TASKS.index(q['task_type']),q['sample_id'],q['question_id']))
     letter_index=Counter()
     for i,q in enumerate(selected):
         q=dict(q);others=[v for v in q['options'].values() if v!=q['ground_truth']];rng.shuffle(others)
@@ -180,7 +210,7 @@ def balance_questions(rows,per_scene_task=2,seed=42):
         values=others[:];values.insert(at,q['ground_truth'])
         q['options']=dict(zip('ABCD',values));q['answer_letter']='ABCD'[at];selected[i]=q
     return selected,dict(total=len(selected),task_counts=dict(Counter(q['task_type'] for q in selected)),
-                         per_scene_task_limit=per_scene_task,balanced_among_eligible_scenes=True,
+                         per_scene_task_limit=per_scene_task,balanced_among_eligible_scenes=True,scene_counts=dict(scene_totals),
                          equal_total_per_available_task=total_per_task,
                          note='Missing tasks/scenes are reported separately; no padding or duplicated questions.')
 
@@ -213,6 +243,9 @@ def main():
             review=read_json(out/'reviews'/f'{sid}.json')
         video_path=str(Path(cfg['data_root'])/'videos'/f'{sid}.mp4')
         scene=assemble_scene(root/sid,sample,video_path,review,settings,allow_automatic=args.command=='auto')
+        if args.command=='auto' and settings.get('auto_complete_metadata'):
+            from .auto_metadata import enrich_scene
+            scene=enrich_scene(root/sid,scene,settings)
         write_json(out/'unified_scenes'/f'{sid}.json',scene)
         rows,reasons=generate_scene(scene,settings);all_rows.extend(rows)
         source_fingerprints[sid]=scene['input_fingerprint']

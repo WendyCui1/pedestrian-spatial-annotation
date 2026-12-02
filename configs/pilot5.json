@@ -45,6 +45,68 @@
     "distance_min_relative_gap": 0.15,
     "direction_min_distance": 0.5,
     "direction_max_distance": 50.0,
-    "direction_boundary_margin_degrees": 15.0
+    "direction_boundary_margin_degrees": 15.0,
+    "auto_complete_metadata": true,
+    "identity_merge_distance_m": 0.75,
+    "identity_color_distance": 0.35,
+    "identity_max_dynamic_gap_seconds": 1.0,
+    "route_landmark_radius_m": 2.5,
+    "route_min_length_m": 2.0,
+    "route_max_length_m": 20.0,
+    "route_max_lateral_error_m": 0.8,
+    "absolute_distance_range_m": [
+      0.1,
+      30.0
+    ],
+    "size_prior_m": {
+      "person": [
+        0.5,
+        3.0
+      ],
+      "bicycle": [
+        0.5,
+        3.0
+      ],
+      "car": [
+        1.0,
+        8.0
+      ],
+      "chair": [
+        0.2,
+        3.0
+      ],
+      "bench": [
+        0.5,
+        6.0
+      ],
+      "trash bin": [
+        0.2,
+        3.0
+      ],
+      "planter": [
+        0.1,
+        6.0
+      ],
+      "table": [
+        0.3,
+        6.0
+      ],
+      "door": [
+        0.5,
+        5.0
+      ],
+      "column": [
+        0.5,
+        12.0
+      ],
+      "lamp post": [
+        1.0,
+        15.0
+      ],
+      "traffic sign": [
+        0.2,
+        8.0
+      ]
+    }
   }
 }

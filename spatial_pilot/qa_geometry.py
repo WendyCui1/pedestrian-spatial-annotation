@@ -34,12 +34,13 @@ def prepare_review(folder, settings):
     objects=read_json(folder/'objects.json')
     proposals=[]
     for obj in objects['objects']:
-        best=None
+        best=None;appeared=False
         for obs in obj['observations']:
             mask=decode_rle(obs['mask_rle'])
+            appeared=appeared or mask.sum()>settings['appearance_min_pixels']
             if mask_is_complete_candidate(mask,settings['minimum_visible_pixels'],settings['border_margin_pixels']):
                 if best is None or mask.sum()>best[0]:best=(int(mask.sum()),obs)
-        if best:
+        if best and appeared:
             proposals.append((obj['category'],best[0],dict(instance_id=obj['object_id'],
                 tracklet_ids=[obj['object_id']],category=obj['category'],
                 reference='',proposal_description=obj.get('referring_description',obj['category']),confirmed=False,static=False,
@@ -58,8 +59,11 @@ def prepare_review(folder, settings):
 
 def prepare_automatic(folder, settings):
     """Use border/area filtering directly, without asserting human confirmation."""
-    review=prepare_review(folder,settings)
     tracks=read_json(folder/'objects.json')['objects']
+    inventory_settings=dict(settings)
+    if settings.get('auto_complete_metadata',False):
+        inventory_settings['max_review_instances']=len(tracks)
+    review=prepare_review(folder,inventory_settings)
     byid={obj['object_id']:obj for obj in tracks}
     candidates={};counts={};ranks={}
     labels={'person':'行人','bicycle':'自行车','car':'汽车','bench':'长椅',

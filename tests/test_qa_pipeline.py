@@ -75,3 +75,27 @@ def test_automatic_filter_generates_eligible_instances_without_human_confirmatio
     assert scene['instances'][0]['confirmed'] is False
     # The old manual mode must not silently consume automatic selections.
     assert not assemble_scene(folder,{},'v.mp4',selected,settings)['instances']
+
+
+def test_exact_area_threshold_never_crosses_appearance_threshold(tmp_path):
+    folder=tmp_path/'s1';fixture(folder)
+    mask=np.zeros((14,14),bool);mask[2:12,2:12]=True
+    objects=read_json(folder/'objects.json');objects['objects'][0]['observations'][0]['mask_rle']=encode_rle(mask)
+    write_json(folder/'objects.json',objects)
+    assert prepare_review(folder,DEFAULTS)['instances']==[]
+
+
+def test_enrichment_preserves_untrimmed_reference_surface_points(tmp_path):
+    from spatial_pilot.auto_metadata import enrich_scene
+    from PIL import Image
+    folder=tmp_path/'s1';settings=fixture(folder)
+    with np.load(folder/'geometry.npz') as a:data={k:a[k] for k in a.files}
+    data['depth']=np.linspace(1,8,144).reshape(1,12,12)
+    np.savez(folder/'geometry.npz',**data)
+    (folder/'frames').mkdir();Image.new('RGB',(12,12),'red').save(folder/'frames/000000.jpg')
+    review=prepare_review(folder,settings);review['instances'][0].update(confirmed=True,reference='chair')
+    scene=assemble_scene(folder,{},'v.mp4',review,settings)
+    original=json.loads(json.dumps(scene['instances'][0]['points_world']))
+    enriched=enrich_scene(folder,scene,settings)
+    assert enriched['instances'][0]['points_world']==original
+    assert enriched['appearance_frame_sha256']['0']

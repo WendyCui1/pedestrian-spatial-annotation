@@ -160,3 +160,44 @@ def test_auto_order_references_share_one_frame_to_avoid_time_hints():
     for obj in s['instances']:
         obj.update(confirmed=False,qa_eligible=True,visibility_status='auto_filtered',static=False,bbox3d=None)
     assert not any(q['task_type']=='appearance_order' for q in generate_scene(s,{})[0])
+
+
+def test_automatic_metric_outliers_are_rejected_not_clamped():
+    s=scene();s.update(automatic_metadata=True,estimated_categories=s['complete_categories'])
+    s['instances'][0]['category']='bicycle';s['complete_categories']=['bicycle']
+    s['estimated_categories']=['bicycle'];s['instances'][0]['bbox3d']['extent']=[.5,.5,7.35]
+    s['instances'][1]['points_world']=[[100,0,0]]
+    rows,reasons=generate_scene(s,{})
+    assert not any(q['task_type']=='object_size' and 'a' in q['object_ids'] for q in rows)
+    assert all(q['ground_truth']<=30 for q in rows if q['task_type']=='absolute_distance')
+    assert reasons['object_size:outside_category_size_prior']
+
+
+def test_estimated_metadata_enables_all_seven_tasks_without_manual_claims():
+    s=scene();s.update(automatic_metadata=True,estimated_categories=s['complete_categories'],
+                      complete_categories=[],inventory_status='estimated_from_all_eligible_tracks')
+    for obj in s['instances']:
+        obj.update(confirmed=False,qa_eligible=True,visibility_status='auto_filtered',static=False,static_estimated=True)
+        obj['full_view_frame_id']=100
+        obj['bbox3d'].update(confirmed=False,status='estimated',complete_geometry=False)
+    s['routes']=[dict(confirmed=False,auto_generated=True,annotation_source='camera_trajectory',
+                     method='vsi_style_turn_blank_on_observed_path',start='a',end='b',start_facing='c',
+                     evidence_frame_ids=[0,1],time_range=[0.,.2],actions=[
+                     {'action':'turn','direction':'right'},{'action':'forward','target':'b'}])]
+    rows,_=generate_scene(s,{})
+    assert set(q['task_type'] for q in rows)==set(TASKS)
+    assert all(q['review_status']=='qa_unreviewed' and q['visibility_status']=='auto_filtered' for q in rows)
+    assert next(q for q in rows if q['task_type']=='route_planning')['annotation_source']=='camera_trajectory'
+
+
+def test_global_scene_balance_prefers_underrepresented_scenes():
+    rows=[]
+    for task in TASKS:
+        scenes=['s0'] if task=='relative_distance' else ['s1'] if task=='object_size' else ['s0','s1','s2','s3','s4']
+        for sid in scenes:
+            rows.append(dict(question_id=task+sid,task_type=task,sample_id=sid,
+                             options=dict(zip('ABCD',['a','b','c','d'])),ground_truth='a',answer_type='MCA'))
+    selected,report=balance_questions(rows,2,42)
+    from collections import Counter
+    counts=Counter(q['sample_id'] for q in selected)
+    assert set(counts)=={'s0','s1','s2','s3','s4'} and max(counts.values())<=2
