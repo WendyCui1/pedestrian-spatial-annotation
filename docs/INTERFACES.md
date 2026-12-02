@@ -23,3 +23,6 @@ Data task: prepare.py, remote_zip.py, tests/test_prepare.py, docs/DATA.md only. 
 
 ## Scene schema 1.1
 Scene video metadata omits duration_seconds, width and height. Processing manifests retain them for sampling and integrity checks. Mask dimensions remain required to decode RLE. Saved observations contain only masks; boxes are derived transiently for tracking and relation computation. Legacy bbox fields are accepted but ignored by relations.
+
+## Default small QA export
+The default orchestration now runs qa prepare/build instead of relations/validate. The legacy dense path is opt-in. See QA_BASELINE.md for reviewed metadata, tasks, quotas and metrics. QA truth is estimated and awaiting QA review; instance confirmation is a prerequisite rather than a claim of metric accuracy.

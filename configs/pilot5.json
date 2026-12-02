@@ -28,5 +28,23 @@
   "detector_text_threshold": 0.25,
   "association_iou_threshold": 0.4,
   "minimum_mask_pixels": 100,
-  "speed_window_seconds": 2.0
+  "speed_window_seconds": 2.0,
+  "qa": {
+    "seed": 42,
+    "per_scene_task": 2,
+    "max_candidates_per_task": 40,
+    "max_review_instances": 24,
+    "minimum_visible_pixels": 100,
+    "border_margin_pixels": 2,
+    "appearance_min_pixels": 100,
+    "appearance_gap_seconds": 1.0,
+    "surface_sample_points": 128,
+    "numeric_lower_factor": 0.5,
+    "numeric_upper_factor": 2.0,
+    "numeric_min_relative_gap": 0.15,
+    "distance_min_relative_gap": 0.15,
+    "direction_min_distance": 0.5,
+    "direction_max_distance": 50.0,
+    "direction_boundary_margin_degrees": 15.0
+  }
 }
