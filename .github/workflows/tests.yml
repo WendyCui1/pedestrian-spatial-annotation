@@ -12,3 +12,4 @@ jobs:
       - run: python -m pytest -q
       - run: for script in scripts/*.sh; do bash -n "$script"; done
       - run: python -m spatial_pilot.geometry --config configs/pilot5.json --dry-run
+      - run: python -m spatial_pilot.geometry --config configs/batch50.json --dry-run

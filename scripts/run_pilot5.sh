@@ -9,10 +9,15 @@ for binary in "$geometry_python" "$objects_python"; do
   [[ -x "$binary" ]] || { echo "Missing $binary; run bash scripts/setup_h100.sh first" >&2; exit 1; }
 done
 mkdir -p outputs/logs
-log_path="outputs/logs/pilot5-$(date -u +%Y%m%dT%H%M%SZ).log"
+run_name="$(basename "$config" .json)"
+log_path="outputs/logs/${run_name}-$(date -u +%Y%m%dT%H%M%SZ).log"
+prepare_args=(--config "$config")
+if [[ -n "${SOURCE_DIR:-}" ]]; then
+  prepare_args+=(--source-dir "$SOURCE_DIR")
+fi
 {
   "$geometry_python" -u -m spatial_pilot.preflight --config "$config"
-  "$geometry_python" -u -m spatial_pilot.prepare --config "$config"
+  "$geometry_python" -u -m spatial_pilot.prepare "${prepare_args[@]}"
   "$geometry_python" -u -m spatial_pilot.geometry --config "$config"
   "$objects_python" -u -m spatial_pilot.objects --config "$config"
   if [[ "${2:-}" == "--legacy-dense-relations" ]]; then

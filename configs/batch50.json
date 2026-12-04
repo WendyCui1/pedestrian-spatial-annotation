@@ -1,0 +1,112 @@
+{
+  "manifest": "manifests/batch50.json",
+  "data_root": "data/batch50",
+  "output_root": "outputs/batch50",
+  "spatialvid_root": "vendor/SpatialVID",
+  "geometry_fps": 5.0,
+  "detection_interval_seconds": 1.0,
+  "device": "cuda",
+  "detection_model": "IDEA-Research/grounding-dino-tiny",
+  "detection_revision": "a2bb814dd30d776dcf7e30523b00659f4f141c71",
+  "sam2_model": "facebook/sam2.1-hiera-small",
+  "sam2_revision": "ee5bba1d82bb8749febdf90f45e84b687142ba03",
+  "object_classes": [
+    "person",
+    "bicycle",
+    "car",
+    "bench",
+    "trash bin",
+    "planter",
+    "door",
+    "lamp post",
+    "traffic sign",
+    "chair",
+    "table",
+    "column"
+  ],
+  "detector_box_threshold": 0.35,
+  "detector_text_threshold": 0.25,
+  "association_iou_threshold": 0.4,
+  "minimum_mask_pixels": 100,
+  "speed_window_seconds": 2.0,
+  "qa": {
+    "seed": 42,
+    "per_scene_task": 2,
+    "max_candidates_per_task": 40,
+    "max_review_instances": 24,
+    "minimum_visible_pixels": 100,
+    "border_margin_pixels": 2,
+    "appearance_min_pixels": 100,
+    "appearance_gap_seconds": 1.0,
+    "surface_sample_points": 128,
+    "numeric_lower_factor": 0.5,
+    "numeric_upper_factor": 2.0,
+    "numeric_min_relative_gap": 0.15,
+    "distance_min_relative_gap": 0.15,
+    "direction_min_distance": 0.5,
+    "direction_max_distance": 50.0,
+    "direction_boundary_margin_degrees": 15.0,
+    "auto_complete_metadata": true,
+    "identity_merge_distance_m": 0.75,
+    "identity_color_distance": 0.35,
+    "identity_max_dynamic_gap_seconds": 1.0,
+    "route_landmark_radius_m": 2.5,
+    "route_min_length_m": 2.0,
+    "route_max_length_m": 20.0,
+    "route_max_lateral_error_m": 0.8,
+    "absolute_distance_range_m": [
+      0.1,
+      30.0
+    ],
+    "size_prior_m": {
+      "person": [
+        0.5,
+        3.0
+      ],
+      "bicycle": [
+        0.5,
+        3.0
+      ],
+      "car": [
+        1.0,
+        8.0
+      ],
+      "chair": [
+        0.2,
+        3.0
+      ],
+      "bench": [
+        0.5,
+        6.0
+      ],
+      "trash bin": [
+        0.2,
+        3.0
+      ],
+      "planter": [
+        0.1,
+        6.0
+      ],
+      "table": [
+        0.3,
+        6.0
+      ],
+      "door": [
+        0.5,
+        5.0
+      ],
+      "column": [
+        0.5,
+        12.0
+      ],
+      "lamp post": [
+        1.0,
+        15.0
+      ],
+      "traffic sign": [
+        0.2,
+        8.0
+      ]
+    }
+  }
+}

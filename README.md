@@ -1,12 +1,12 @@
 # 行人视频空间标注：七任务小规模 QA 基线
 
-把 5 段 **60 秒的 Sekai 步行视频**转成几何和对象证据，再构建七类少量、均衡的 QA。默认每场景每任务最多 2 题，总计不超过 70 题；没有可靠依据的任务留空。主入口不再导出逐时刻的海量关系候选。
+把已选的 **50 段、每段 60 秒的 Sekai 步行视频**转成几何和对象证据，再构建七类少量、均衡的 QA。使用 `scripts/run_batch50.sh` 运行全量；原来的 5 段试跑入口仍保留。每场景每任务最多 2 题，50 段理论上限 700 题（5 段上限 70 题）；全局均衡和验收会进一步减少数量，没有可靠依据的任务留空。主入口不再导出逐时刻的海量关系候选。
 
 **当前验收状态：尚未达到七任务要求。** 原先的 14 题在视觉检查中发现类别错标、重复实例和来源不符，已撤销其训练导出资格。本地重新核验后只有 2 道绝对距离题通过当前规则，仍使用估计几何；`release_ready=false`。代码测试通过不代表标注准确率达标。
 
 **已有 GPU 结果可复用几何与对象文件**：`spatial_pilot.qa auto` 现在只生成 `qa_proposals.json`，不会直接填充训练 `qa.json`。新增语义复核和严格验收步骤见 [修复与运行说明](docs/QUALITY_REPAIR.md)。VLM 复核需要额外的标注推理，但不增加模型训练预算；全局盘点、完整尺寸依据和人工路线仍须独立补齐。
 
-**代码验证：111 项 CPU 测试通过。** 新增 H100 语义复核模型尚未在本次会话执行；用户不允许代理连接服务器，提供自行运行脚本。原视频与原始 GPU 标注保持不变。
+**验证范围：CPU 测试、50 段配置演练与来源文件校验；50 段 H100 全量推理尚未执行。** 用户自行运行服务器脚本。原视频与原始 GPU 标注保持不变。
 
 ## 在 H100 上运行
 
@@ -22,8 +22,8 @@ CUDA_VISIBLE_DEVICES=0 bash scripts/setup_h100.sh
 # 2. 下载固定版本的几何模型权重
 bash scripts/download_geometry_weights.sh
 
-# 3. 准备 5 段视频 → 几何 → 对象 → 自动筛选 → 少量 QA
-CUDA_VISIBLE_DEVICES=0 bash scripts/run_pilot5.sh
+# 3. 准备 50 段视频 → 几何 → 对象 → 自动筛选 → QA 候选
+CUDA_VISIBLE_DEVICES=0 bash scripts/run_batch50.sh
 ```
 
 服务器的 Python 3.10 不是 `python3.10` 时，安装命令前加 `PYTHON_BIN=/path/to/python3.10`。这不是训练脚本，不会启动模型微调。
@@ -32,10 +32,14 @@ CUDA_VISIBLE_DEVICES=0 bash scripts/run_pilot5.sh
 
 ```bash
 .venv-geometry/bin/python -m spatial_pilot.prepare \
-  --config configs/pilot5.json --source-dir /path/to/existing/videos
+  --config configs/batch50.json --source-dir /path/to/existing/videos
 ```
 
-之后运行主入口即可复用已经校验的原文件和标准化副本。使用 `tmux` 保持会话即可；本仓库不自动后台启动任务。
+之后运行主入口即可复用已经校验的原文件和标准化副本。也可用 `SOURCE_DIR=/path/to/existing/videos bash scripts/run_batch50.sh` 一次启动。使用 `tmux` 保持会话即可；本仓库不自动后台启动任务。
+
+50 段的来源清单在 [manifests/batch50.json](manifests/batch50.json)，配置在 [configs/batch50.json](configs/batch50.json)。结果保存于 `outputs/batch50/`，候选为 `outputs/batch50/qa_baseline/qa_proposals.json`。**候选文件旁的 `qa.json` 保持为空，必须另行验收。** 已安装环境的更新命令、输出说明和失败后分阶段重跑方式见 [50 段运行指南](docs/BATCH50.md)。
+
+仅试跑原来的 5 段时，仍使用 `bash scripts/run_pilot5.sh`。
 
 ## 试跑选了哪些视频
 
